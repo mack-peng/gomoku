@@ -138,6 +138,47 @@ export const getGomokuScore = (
   return attackScore + defendScore * 0.9;
 };
 
+const selectTopK = <T>(items: T[], scoreFn: (item: T) => number, k: number): T[] => {
+  const heap: { item: T; score: number }[] = [];
+  const swap = (i: number, j: number) => {
+    const tmp = heap[i];
+    heap[i] = heap[j];
+    heap[j] = tmp;
+  };
+  const siftUp = (i: number) => {
+    while (i > 0) {
+      const parent = (i - 1) >> 1;
+      if (heap[parent].score <= heap[i].score) break;
+      swap(i, parent);
+      i = parent;
+    }
+  };
+  const siftDown = (i: number) => {
+    for (;;) {
+      const left = i * 2 + 1;
+      const right = left + 1;
+      let smallest = i;
+      if (left < heap.length && heap[left].score < heap[smallest].score) smallest = left;
+      if (right < heap.length && heap[right].score < heap[smallest].score) smallest = right;
+      if (smallest === i) break;
+      swap(i, smallest);
+      i = smallest;
+    }
+  };
+  for (const item of items) {
+    const score = scoreFn(item);
+    if (heap.length < k) {
+      heap.push({ item, score });
+      siftUp(heap.length - 1);
+    } else if (k > 0 && score > heap[0].score) {
+      heap[0] = { item, score };
+      siftDown(0);
+    }
+  }
+  heap.sort((a, b) => b.score - a.score);
+  return heap.map((entry) => entry.item);
+};
+
 const minimaxGomoku = (
   board: BoardState,
   depth: number,
@@ -159,16 +200,16 @@ const minimaxGomoku = (
   const opColor: Player = player === 'black' ? 'white' : 'black';
   const currentColor: Player = isMaximizing ? player : opColor;
 
-  const scoredMoves = candidates
-    .map((pt) => ({ pt, score: getGomokuScore(board, pt.x, pt.y, currentColor, isMaximizing ? opColor : player, false) }))
-    .sort((a, b) => b.score - a.score);
-
   const branching = depth > 2 ? 8 : 12;
-  const movesToSearch = scoredMoves.slice(0, branching);
+  const movesToSearch = selectTopK(
+    candidates,
+    (pt) => getGomokuScore(board, pt.x, pt.y, currentColor, isMaximizing ? opColor : player, false),
+    branching
+  );
 
   if (isMaximizing) {
     let maxEval = -Infinity;
-    for (const { pt } of movesToSearch) {
+    for (const pt of movesToSearch) {
       board[pt.y][pt.x] = { color: player, x: pt.x, y: pt.y, id: 'sim' };
       const evalScore = minimaxGomoku(board, depth - 1, alpha, beta, false, player, pt);
       board[pt.y][pt.x] = null;
@@ -182,7 +223,7 @@ const minimaxGomoku = (
   }
 
   let minEval = Infinity;
-  for (const { pt } of movesToSearch) {
+  for (const pt of movesToSearch) {
     board[pt.y][pt.x] = { color: opColor, x: pt.x, y: pt.y, id: 'sim' };
     const evalScore = minimaxGomoku(board, depth - 1, alpha, beta, true, player, pt);
     board[pt.y][pt.x] = null;
@@ -213,12 +254,8 @@ export const getAIMove = (board: BoardState, player: Player, difficulty: Difficu
   }
 
   const depth = DEPTH_BY_DIFFICULTY[difficulty] ?? 2;
-  const scoredCandidates = candidates
-    .map((pt) => ({ pt, score: getGomokuScore(board, pt.x, pt.y, player, opColor, true) }))
-    .sort((a, b) => b.score - a.score);
-
   const searchCount = difficulty === 'Hard' ? 8 : difficulty === 'Medium' ? 6 : 4;
-  const topMoves = scoredCandidates.slice(0, searchCount).map((s) => s.pt);
+  const topMoves = selectTopK(candidates, (pt) => getGomokuScore(board, pt.x, pt.y, player, opColor, true), searchCount);
 
   let bestMove: Point | null = null;
   let bestVal = -Infinity;
