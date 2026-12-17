@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import type { AchievementDef, GameMode, Difficulty, Player, ProfileData } from '../types';
 
 const STORAGE_KEY = 'cute-gomoku:profile';
@@ -75,42 +75,44 @@ export const buildReportText = (input: RecordGameInput): string => {
 export const useLocalProfile = () => {
   const [profile, setProfile] = useState<ProfileData>(loadProfile);
   const [unlockedQueue, setUnlockedQueue] = useState<AchievementDef[]>([]);
+  const profileRef = useRef(profile);
+  profileRef.current = profile;
 
   const recordGame = useCallback((input: RecordGameInput) => {
-    setProfile((prev) => {
-      const isPvP = input.mode === 'PvP';
-      const userWon = isPvP ? input.winner !== null : input.winner === input.userColor;
-      const userLost = isPvP ? false : input.winner !== null && input.winner !== input.userColor;
-      const next: ProfileData = {
-        ...prev,
-        games: prev.games + 1,
-        wins: prev.wins + (isPvP ? (input.winner ? 1 : 0) : userWon ? 1 : 0),
-        losses: prev.losses + (userLost ? 1 : 0),
-        currentStreak: userWon ? prev.currentStreak + 1 : 0,
-        bestStreak: Math.max(prev.bestStreak, userWon ? prev.currentStreak + 1 : prev.bestStreak),
-        lastReport: buildReportText(input),
-      };
+    const prev = profileRef.current;
+    const isPvP = input.mode === 'PvP';
+    const userWon = isPvP ? input.winner !== null : input.winner === input.userColor;
+    const userLost = isPvP ? false : input.winner !== null && input.winner !== input.userColor;
+    const next: ProfileData = {
+      ...prev,
+      games: prev.games + 1,
+      wins: prev.wins + (isPvP ? (input.winner ? 1 : 0) : userWon ? 1 : 0),
+      losses: prev.losses + (userLost ? 1 : 0),
+      currentStreak: userWon ? prev.currentStreak + 1 : 0,
+      bestStreak: Math.max(prev.bestStreak, userWon ? prev.currentStreak + 1 : prev.bestStreak),
+      lastReport: buildReportText(input),
+    };
 
-      const newlyUnlocked: AchievementDef[] = [];
-      const unlock = (id: string) => {
-        if (!next.unlocked.includes(id)) {
-          next.unlocked = [...next.unlocked, id];
-          const def = ACHIEVEMENTS.find((a) => a.id === id);
-          if (def) newlyUnlocked.push(def);
-        }
-      };
+    const newlyUnlocked: AchievementDef[] = [];
+    const unlock = (id: string) => {
+      if (!next.unlocked.includes(id)) {
+        next.unlocked = [...next.unlocked, id];
+        const def = ACHIEVEMENTS.find((a) => a.id === id);
+        if (def) newlyUnlocked.push(def);
+      }
+    };
 
-      if (next.games >= 1) unlock('first-game');
-      if (userWon) unlock('first-win');
-      if (input.firstMoveCenter) unlock('tengen');
-      if (userWon && input.moves <= 30) unlock('fast-win');
-      if (next.currentStreak >= 3) unlock('streak-3');
-      if (userWon && !isPvP && input.difficulty === 'Hard') unlock('hard-win');
+    if (next.games >= 1) unlock('first-game');
+    if (userWon) unlock('first-win');
+    if (input.firstMoveCenter) unlock('tengen');
+    if (userWon && input.moves <= 30) unlock('fast-win');
+    if (next.currentStreak >= 3) unlock('streak-3');
+    if (userWon && !isPvP && input.difficulty === 'Hard') unlock('hard-win');
 
-      saveProfile(next);
-      if (newlyUnlocked.length > 0) setUnlockedQueue((q) => [...q, ...newlyUnlocked]);
-      return next;
-    });
+    saveProfile(next);
+    profileRef.current = next;
+    setProfile(next);
+    if (newlyUnlocked.length > 0) setUnlockedQueue((q) => [...q, ...newlyUnlocked]);
   }, []);
 
   const shiftToast = useCallback(() => {
