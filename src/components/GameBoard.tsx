@@ -50,7 +50,7 @@ export const GameBoard = ({ board, lastMove, winningLine, winner, settings, disa
 
   const winSet = useMemo(() => new Set((winningLine ?? []).map((p) => `${p.x},${p.y}`)), [winningLine]);
 
-  const handleClick = (e: React.MouseEvent<SVGSVGElement>) => {
+  const handlePointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
     if (disabled) return;
     const rect = e.currentTarget.getBoundingClientRect();
     const px = ((e.clientX - rect.left) / rect.width) * VIEW;
@@ -70,15 +70,12 @@ export const GameBoard = ({ board, lastMove, winningLine, winner, settings, disa
   };
 
   return (
-    <div
-      className="relative mx-auto w-full max-w-[560px] select-none"
-      style={{ aspectRatio: '1 / 1' }}
-    >
+    <div className="relative mx-auto w-full max-w-[560px] select-none">
       <svg
         viewBox={`0 0 ${VIEW} ${VIEW}`}
-        className="h-full w-full touch-none rounded-[20px] shadow-xl"
+        className="block h-auto w-full touch-none rounded-[20px] shadow-xl"
         style={{ border: `4px solid ${theme.borderColor}`, background: theme.background }}
-        onClick={handleClick}
+        onPointerDown={handlePointerDown}
         role="img"
         aria-label="五子棋棋盘"
       >

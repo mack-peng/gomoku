@@ -11,11 +11,11 @@ export const AchievementToast = ({ achievement, onClose }: { achievement: Achiev
     <button
       type="button"
       onClick={onClose}
-      className="fixed left-1/2 top-5 z-[60] w-[350px] max-w-[calc(100vw-32px)] -translate-x-1/2 text-left"
+      className="fixed left-1/2 top-[calc(var(--content-top,104px)+8px)] z-[60] w-[350px] max-w-[calc(100vw-32px)] -translate-x-1/2 text-left"
       aria-label="关闭成就提示"
     >
       <div className="fade-in relative rounded-3xl border-[3px] border-[#d9a441] bg-[#fcf6ea] p-4 shadow-[0_0_24px_rgba(217,164,65,0.55)]">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center space-x-3">
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 border-[#d9a441] bg-[#5c4033] text-lg font-black text-[#d9a441]">
             {achievement.glyph}
           </div>

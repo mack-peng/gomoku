@@ -1,138 +1,106 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 type SfxName = 'move' | 'win' | 'lose' | 'error';
+type AudioKey = SfxName | 'bgm';
 
-export const useAudio = (volume: number, muted: boolean, bgmEnabled: boolean, haptics: boolean) => {
-  const ctxRef = useRef<AudioContext | null>(null);
-  const buffersRef = useRef<Partial<Record<SfxName | 'bgm', AudioBuffer>>>({});
-  const bgmSourceRef = useRef<AudioBufferSourceNode | null>(null);
-  const bgmGainRef = useRef<GainNode | null>(null);
+const SOURCES: Record<AudioKey, string> = {
+  move: './assets/audio/move.mp3',
+  win: './assets/audio/win.mp3',
+  lose: './assets/audio/lose.mp3',
+  error: './assets/audio/error.mp3',
+  bgm: './assets/audio/bgm.mp3',
+};
+
+const safePlay = (audio: HTMLAudioElement) => {
+  try {
+    const result = audio.play();
+    if (result && typeof result.catch === 'function') result.catch(() => undefined);
+  } catch {
+    // autoplay may be blocked until a user gesture
+  }
+};
+
+export const useAudio = (volume: number, muted: boolean, bgmEnabled: boolean) => {
+  const bgmRef = useRef<HTMLAudioElement | null>(null);
+  const sfxRef = useRef<Partial<Record<SfxName, HTMLAudioElement>>>({});
   const [unlocked, setUnlocked] = useState(false);
-  const [bgmLoaded, setBgmLoaded] = useState(false);
 
   useEffect(() => {
-    const AudioContextClass = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    if (!AudioContextClass) return;
-    const ctx = new AudioContextClass();
-    ctxRef.current = ctx;
-
-    const load = async (url: string, key: SfxName | 'bgm') => {
-      try {
-        const res = await fetch(url);
-        const buf = await res.arrayBuffer();
-        buffersRef.current[key] = await ctx.decodeAudioData(buf);
-        if (key === 'bgm') setBgmLoaded(true);
-      } catch {
-        // audio optional
-      }
-    };
-
-    void Promise.all([
-      load('./move.wav', 'move'),
-      load('./win.wav', 'win'),
-      load('./lose.wav', 'lose'),
-      load('./error.wav', 'error'),
-      load('./bgm.mp3', 'bgm'),
-    ]);
-
-    return () => {
-      void ctx.close();
-    };
+    const unlock = () => setUnlocked(true);
+    const events: (keyof DocumentEventMap)[] = ['pointerdown', 'touchstart', 'keydown'];
+    events.forEach((name) => document.addEventListener(name, unlock, { once: true, passive: true }));
+    return () => events.forEach((name) => document.removeEventListener(name, unlock));
   }, []);
 
   useEffect(() => {
-    const unlock = () => {
-      const ctx = ctxRef.current;
-      if (!ctx) return;
-      if (ctx.state === 'suspended') {
-        void ctx.resume().then(() => setUnlocked(true));
-      } else {
-        setUnlocked(true);
-      }
-    };
-    document.addEventListener('click', unlock);
-    document.addEventListener('touchstart', unlock);
-    document.addEventListener('keydown', unlock);
-    return () => {
-      document.removeEventListener('click', unlock);
-      document.removeEventListener('touchstart', unlock);
-      document.removeEventListener('keydown', unlock);
-    };
-  }, []);
-
-  useEffect(() => {
-    const ctx = ctxRef.current;
-    if (!ctx || !bgmLoaded) return;
+    const bgm = bgmRef.current;
     const shouldPlay = bgmEnabled && !muted && volume > 0 && unlocked;
-    if (shouldPlay) {
-      if (!bgmSourceRef.current) {
-        const buffer = buffersRef.current.bgm;
-        if (!buffer) return;
-        const source = ctx.createBufferSource();
-        source.buffer = buffer;
-        source.loop = true;
-        const gain = ctx.createGain();
-        gain.gain.value = volume;
-        source.connect(gain);
-        gain.connect(ctx.destination);
-        source.start();
-        bgmSourceRef.current = source;
-        bgmGainRef.current = gain;
-      } else if (bgmGainRef.current) {
-        bgmGainRef.current.gain.setTargetAtTime(volume * 0.8, ctx.currentTime, 0.1);
-      }
-    } else if (bgmSourceRef.current) {
-      try {
-        bgmSourceRef.current.stop();
-        bgmSourceRef.current.disconnect();
-      } catch {
-        // ignore
-      }
-      bgmSourceRef.current = null;
-      bgmGainRef.current = null;
+    if (!shouldPlay) {
+      if (bgm) bgm.pause();
+      return;
     }
-  }, [bgmEnabled, muted, volume, unlocked, bgmLoaded]);
+    if (!bgmRef.current) {
+      const audio = new Audio(SOURCES.bgm);
+      audio.loop = true;
+      audio.preload = 'auto';
+      bgmRef.current = audio;
+    }
+    const active = bgmRef.current;
+    active.volume = Math.min(1, Math.max(0, volume * 0.8));
+    if (active.paused) safePlay(active);
+  }, [bgmEnabled, muted, volume, unlocked]);
 
   useEffect(() => {
-    const onVis = () => {
-      const ctx = ctxRef.current;
-      if (!ctx) return;
-      if (document.hidden) void ctx.suspend();
-      else if (unlocked) void ctx.resume();
+    const onVisibility = () => {
+      const bgm = bgmRef.current;
+      if (!bgm) return;
+      if (document.hidden) {
+        bgm.pause();
+      } else if (bgmEnabled && !muted && volume > 0 && unlocked) {
+        safePlay(bgm);
+      }
     };
-    document.addEventListener('visibilitychange', onVis);
-    return () => document.removeEventListener('visibilitychange', onVis);
-  }, [unlocked]);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, [bgmEnabled, muted, volume, unlocked]);
+
+  useEffect(
+    () => () => {
+      const bgm = bgmRef.current;
+      if (bgm) {
+        bgm.pause();
+        bgm.removeAttribute('src');
+        bgmRef.current = null;
+      }
+      Object.values(sfxRef.current).forEach((audio) => {
+        if (!audio) return;
+        audio.pause();
+        audio.removeAttribute('src');
+      });
+      sfxRef.current = {};
+    },
+    []
+  );
 
   const playSfx = useCallback(
     (type: SfxName) => {
       if (muted || volume <= 0) return;
-      const ctx = ctxRef.current;
-      const buffer = buffersRef.current[type];
-      if (!ctx || !buffer) return;
-      if (ctx.state === 'suspended') void ctx.resume();
       try {
-        const source = ctx.createBufferSource();
-        source.buffer = buffer;
-        const gain = ctx.createGain();
-        gain.gain.value = Math.min(1, Math.max(0, volume + 0.2));
-        source.connect(gain);
-        gain.connect(ctx.destination);
-        source.start(0);
+        let audio = sfxRef.current[type];
+        if (!audio) {
+          audio = new Audio(SOURCES[type]);
+          audio.preload = 'auto';
+          sfxRef.current[type] = audio;
+        }
+        audio.currentTime = 0;
+        audio.volume = Math.min(1, Math.max(0, volume + 0.2));
+        safePlay(audio);
       } catch {
-        // ignore
+        // sound effects are optional
       }
     },
     [muted, volume]
   );
 
-  const vibrate = useCallback(
-    (pattern: number | number[]) => {
-      if (!haptics) return;
-      if (typeof navigator !== 'undefined' && navigator.vibrate) navigator.vibrate(pattern);
-    },
-    [haptics]
-  );
-
-  return { playSfx, vibrate };
+  return { playSfx };
 };

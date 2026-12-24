@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <title>可爱五子棋 · CuteGomoku</title>
+    <link rel="icon" href="./logo.png" />
+    <meta name="theme-color" content="#f7e7ce" />
+    <style>
+      html, body, #root { height: 100%; margin: 0; padding: 0; }
+      body {
+        font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+        background: #f7e7ce;
+        color: #5c4033;
+        overscroll-behavior: none;
+        -webkit-tap-highlight-color: transparent;
+        touch-action: manipulation;
+      }
+      .boot {
+        min-height: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        text-align: center;
+        box-sizing: border-box;
+      }
+      .boot h1 { font-size: 34px; margin: 0 0 8px; font-weight: 900; }
+      .boot p { font-size: 13px; color: #8c6b38; margin: 4px 0 0; }
+    </style>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <div id="root">
+      <div class="boot" id="boot-fallback">
+        <h1>五子棋</h1>
+        <p>正在打开可爱五子棋…</p>
+        <p>若长时间未进入，请退出后重新打开小工具。</p>
+      </div>
+    </div>
+    <script defer src="./app.js"></script>
+  </body>
+</html>

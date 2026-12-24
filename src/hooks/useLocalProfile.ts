@@ -1,7 +1,9 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AchievementDef, GameMode, Difficulty, Player, ProfileData } from '../types';
+import { STORAGE_KEYS, storageGet, storageSet } from '../xhs/storage';
 
-const STORAGE_KEY = 'cute-gomoku:profile';
+const STORAGE_KEY = STORAGE_KEYS.profile;
+const DIFF_LABEL: Record<Difficulty, string> = { Easy: '轻松', Medium: '认真', Hard: '困难' };
 
 export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'first-game', name: '初出茅庐', description: '完成第一局', glyph: '★' },
@@ -22,31 +24,17 @@ const EMPTY_PROFILE: ProfileData = {
   lastReport: null,
 };
 
-const loadProfile = (): ProfileData => {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return EMPTY_PROFILE;
-    const parsed = JSON.parse(raw) as Partial<ProfileData>;
-    return {
-      games: Number(parsed.games) || 0,
-      wins: Number(parsed.wins) || 0,
-      losses: Number(parsed.losses) || 0,
-      currentStreak: Number(parsed.currentStreak) || 0,
-      bestStreak: Number(parsed.bestStreak) || 0,
-      unlocked: Array.isArray(parsed.unlocked) ? parsed.unlocked.filter((x) => typeof x === 'string') : [],
-      lastReport: typeof parsed.lastReport === 'string' ? parsed.lastReport : null,
-    };
-  } catch {
-    return EMPTY_PROFILE;
-  }
-};
-
-const saveProfile = (profile: ProfileData) => {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(profile));
-  } catch {
-    // ignore storage failures
-  }
+const normalizeProfile = (parsed: Partial<ProfileData> | null): ProfileData => {
+  if (!parsed || typeof parsed !== 'object') return EMPTY_PROFILE;
+  return {
+    games: Number(parsed.games) || 0,
+    wins: Number(parsed.wins) || 0,
+    losses: Number(parsed.losses) || 0,
+    currentStreak: Number(parsed.currentStreak) || 0,
+    bestStreak: Number(parsed.bestStreak) || 0,
+    unlocked: Array.isArray(parsed.unlocked) ? parsed.unlocked.filter((x) => typeof x === 'string') : [],
+    lastReport: typeof parsed.lastReport === 'string' ? parsed.lastReport : null,
+  };
 };
 
 export interface RecordGameInput {
@@ -67,18 +55,34 @@ const formatDuration = (seconds: number) => {
 };
 
 export const buildReportText = (input: RecordGameInput): string => {
-  const modeText = input.mode === 'PvP' ? '本地双人' : `AI 对战（${input.difficulty}）`;
+  const modeText = input.mode === 'PvP' ? '本地双人' : `AI 对战（${DIFF_LABEL[input.difficulty]}）`;
   const resultText = input.winner === null ? '平局' : input.winner === 'black' ? '黑方胜' : '白方胜';
-  return `CuteGomoku · ${modeText} · ${resultText} · ${input.moves} 手 · 用时 ${formatDuration(input.seconds)}`;
+  return `可爱五子棋 · ${modeText} · ${resultText} · ${input.moves} 手 · 用时 ${formatDuration(input.seconds)}`;
 };
 
 export const useLocalProfile = () => {
-  const [profile, setProfile] = useState<ProfileData>(loadProfile);
+  const [profile, setProfile] = useState<ProfileData>(EMPTY_PROFILE);
   const [unlockedQueue, setUnlockedQueue] = useState<AchievementDef[]>([]);
   const profileRef = useRef(profile);
+  const dirtyRef = useRef(false);
   profileRef.current = profile;
 
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const stored = await storageGet<Partial<ProfileData>>(STORAGE_KEY);
+      if (cancelled || stored === null || dirtyRef.current) return;
+      const next = normalizeProfile(stored);
+      profileRef.current = next;
+      setProfile(next);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const recordGame = useCallback((input: RecordGameInput) => {
+    dirtyRef.current = true;
     const prev = profileRef.current;
     const isPvP = input.mode === 'PvP';
     const userWon = isPvP ? input.winner !== null : input.winner === input.userColor;
@@ -109,7 +113,7 @@ export const useLocalProfile = () => {
     if (next.currentStreak >= 3) unlock('streak-3');
     if (userWon && !isPvP && input.difficulty === 'Hard') unlock('hard-win');
 
-    saveProfile(next);
+    void storageSet(STORAGE_KEY, next);
     profileRef.current = next;
     setProfile(next);
     if (newlyUnlocked.length > 0) setUnlockedQueue((q) => [...q, ...newlyUnlocked]);

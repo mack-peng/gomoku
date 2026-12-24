@@ -1,4 +1,5 @@
-import type { Difficulty, GameSettings, Player } from '../types';
+﻿import type { Difficulty, GameSettings, Player } from '../types';
+import { pressHandlers } from '../utils/press';
 import { BOARD_THEMES, STONE_THEMES } from '../utils/themes';
 
 interface SettingsModalProps {
@@ -44,8 +45,17 @@ export const SettingsModal = ({ open, settings, onChange, onClose }: SettingsMod
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-sm">
-      <div className="fade-in flex max-h-[92vh] w-full max-w-[420px] flex-col overflow-hidden rounded-3xl border-4 border-[#cba367] bg-[#f7e7ce] shadow-2xl">
+    <div
+      className="fixed top-0 right-0 bottom-0 left-0 z-50 flex items-center justify-center bg-black/40 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label="设置"
+      style={{ paddingTop: 'var(--content-top, 104px)' }}
+    >
+      <div
+        className="fade-in flex w-full max-w-[420px] flex-col overflow-hidden rounded-3xl border-4 border-[#cba367] bg-[#f7e7ce] shadow-2xl"
+        style={{ maxHeight: 'calc(100vh - var(--content-top, 104px) - 24px)' }}
+      >
         <div className="flex items-center justify-between bg-[#f7e7ce] px-4 py-3">
           <button type="button" onClick={onClose} aria-label="关闭设置" className="btn-retro flex h-9 w-9 items-center justify-center rounded-xl border-[#cba367] bg-[#fcf6ea] text-lg font-bold text-[#5c4033]">
             ×
@@ -57,7 +67,7 @@ export const SettingsModal = ({ open, settings, onChange, onClose }: SettingsMod
         <div className="custom-scrollbar flex-1 overflow-y-auto px-4 pb-4">
           <section className="mb-3 rounded-2xl border-2 border-[#e3c086] bg-[#fcf6ea] p-4">
             <h3 className="mb-3 text-sm font-black text-[#5c4033]">对局偏好</h3>
-            <div className="mb-3 flex items-center gap-3">
+            <div className="mb-3 flex items-center space-x-3">
               <span className="w-12 text-xs text-[#8c6b38]">难度</span>
               <div className="flex-1">
                 <Segment
@@ -71,7 +81,7 @@ export const SettingsModal = ({ open, settings, onChange, onClose }: SettingsMod
                 />
               </div>
             </div>
-            <div className="mb-3 flex items-center gap-3">
+            <div className="mb-3 flex items-center space-x-3">
               <span className="w-12 text-xs text-[#8c6b38]">执子</span>
               <div className="flex-1">
                 <Segment
@@ -84,7 +94,7 @@ export const SettingsModal = ({ open, settings, onChange, onClose }: SettingsMod
                 />
               </div>
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex items-center space-x-3">
               <span className="w-12 text-xs text-[#8c6b38]">棋盘</span>
               <div className="flex-1 rounded-lg border border-[#cba367] bg-[#e6d5b8] px-3 py-2 text-center text-xs font-bold text-[#8c6b38]">
                 15 × 15 · 自由规则（固定）
@@ -121,7 +131,7 @@ export const SettingsModal = ({ open, settings, onChange, onClose }: SettingsMod
                 );
               })}
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex items-center space-x-3">
               <span className="w-12 text-xs text-[#8c6b38]">皮肤</span>
               <div className="grid flex-1 grid-cols-2 gap-2">
                 {Object.values(STONE_THEMES).map((theme) => {
@@ -131,7 +141,7 @@ export const SettingsModal = ({ open, settings, onChange, onClose }: SettingsMod
                       key={theme.id}
                       type="button"
                       onClick={() => onChange({ stoneSkin: theme.id })}
-                      className={`relative flex h-12 items-center gap-1.5 rounded-xl border-2 px-2 text-[10px] font-bold ${active ? 'border-[#5c4033] bg-[#f7e7ce] text-[#5c4033]' : 'border-[#cba367] bg-[#fcf6ea] text-[#8c6b38]'}`}
+                      className={`relative flex h-12 items-center space-x-1.5 rounded-xl border-2 px-2 text-[10px] font-bold ${active ? 'border-[#5c4033] bg-[#f7e7ce] text-[#5c4033]' : 'border-[#cba367] bg-[#fcf6ea] text-[#8c6b38]'}`}
                       aria-pressed={active}
                     >
                       <span className="h-5 w-5 rounded-full border" style={{ background: theme.blackColor, borderColor: theme.blackBorder }} />
@@ -147,7 +157,7 @@ export const SettingsModal = ({ open, settings, onChange, onClose }: SettingsMod
 
           <section className="mb-3 rounded-2xl border-2 border-[#e3c086] bg-[#fcf6ea] p-4">
             <h3 className="mb-3 text-sm font-black text-[#5c4033]">显示与体验</h3>
-            <div className="mb-3 flex items-center gap-3">
+            <div className="mb-3 flex items-center space-x-3">
               <span className="w-12 text-xs text-[#8c6b38]">音量</span>
               <input
                 type="range"
@@ -166,14 +176,14 @@ export const SettingsModal = ({ open, settings, onChange, onClose }: SettingsMod
               <Toggle checked={settings.bgmEnabled} onChange={(v) => onChange({ bgmEnabled: v })} label="背景音乐" />
               <Toggle checked={settings.showCoordinates} onChange={(v) => onChange({ showCoordinates: v })} label="显示坐标" />
               <Toggle checked={settings.showWinRate} onChange={(v) => onChange({ showWinRate: v })} label="显示胜率条" />
-              <Toggle checked={settings.haptics} onChange={(v) => onChange({ haptics: v })} label="落子振动" />
+              <Toggle checked={settings.haptics} onChange={(v) => onChange({ haptics: v })} label="触感反馈" />
             </div>
           </section>
 
-          <button type="button" onClick={onClose} className="btn-retro h-12 w-full rounded-xl border-[#5c4033] bg-[#8c6b38] text-sm font-black text-[#fcf6ea]">
+          <button type="button" className="btn-retro h-12 w-full rounded-xl border-[#5c4033] bg-[#8c6b38] text-sm font-black text-[#fcf6ea]" {...pressHandlers(onClose)}>
             完成
           </button>
-          <p className="mt-2 text-center text-[10px] text-[#8c6b38]">修改即时生效并保存在本机</p>
+          <p className="mt-2 text-center text-[10px] text-[#8c6b38]">修改即时生效并保存到小工具存储</p>
         </div>
       </div>
     </div>

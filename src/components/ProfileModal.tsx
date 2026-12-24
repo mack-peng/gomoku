@@ -1,35 +1,71 @@
 import { useState } from 'react';
 import type { AchievementDef, ProfileData } from '../types';
+import { saveResultCard, shareResultCard } from '../xhs/platform';
+import { renderShareCard } from '../xhs/shareCard';
 
 interface ProfileModalProps {
   open: boolean;
   profile: ProfileData;
   achievements: AchievementDef[];
   onClose: () => void;
-  onShareReport: () => void;
+  onToast: (message: string) => void;
 }
 
-export const ProfileModal = ({ open, profile, achievements, onClose, onShareReport }: ProfileModalProps) => {
-  const [copied, setCopied] = useState(false);
+export const ProfileModal = ({ open, profile, achievements, onClose, onToast }: ProfileModalProps) => {
+  const [busy, setBusy] = useState<'save' | 'share' | null>(null);
   if (!open) return null;
 
   const winRate = profile.games > 0 ? Math.round((profile.wins / profile.games) * 100) : 0;
   const unlocked = new Set(profile.unlocked);
 
-  const copyReport = async () => {
-    if (!profile.lastReport) return;
+  const runAction = async (kind: 'save' | 'share') => {
+    if (busy) return;
+    const dataUrl = renderShareCard({
+      badge: '五子棋 · 战绩分享',
+      chip: '本地棋手 · 战绩与成就',
+      headline: profile.games > 0 ? `${winRate}% 胜率` : '还没开局',
+      subline: `对战 ${profile.games} 局 · 最高连胜 ${profile.bestStreak}`,
+      stats: [
+        { label: '对局', value: `${profile.games}` },
+        { label: '胜率', value: `${winRate}%` },
+        { label: '最高连胜', value: `${profile.bestStreak}` },
+      ],
+      quote: profile.lastReport ? '下一局，继续连珠！' : '来下一局五子棋吧',
+      cta: '来 可爱五子棋 挑战我吧',
+    });
+    if (!dataUrl) {
+      onToast('战绩图生成失败，请稍后再试');
+      return;
+    }
+    setBusy(kind);
     try {
-      await navigator.clipboard.writeText(profile.lastReport);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
+      const res =
+        kind === 'save'
+          ? await saveResultCard(dataUrl)
+          : await shareResultCard(dataUrl, {
+              title: '可爱五子棋 · 我的战绩',
+              content: `${profile.lastReport ?? `对战 ${profile.games} 局 · 胜率 ${winRate}% · 最高连胜 ${profile.bestStreak}`} 来 可爱五子棋 挑战我吧～`,
+            });
+      onToast(res.message);
     } catch {
-      // ignore
+      onToast('操作未完成，请稍后重试');
+    } finally {
+      setBusy(null);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-sm">
-      <div className="fade-in flex max-h-[92vh] w-full max-w-[400px] flex-col overflow-hidden rounded-3xl border-4 border-[#cba367] bg-[#f7e7ce] shadow-2xl">
+    <div
+      className="fixed top-0 right-0 bottom-0 left-0 z-50 flex items-center justify-center bg-black/40 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label="战绩与成就"
+      style={{ paddingTop: 'var(--content-top, 104px)' }}
+    >
+      <div
+        className="fade-in flex w-full max-w-[400px] flex-col overflow-hidden rounded-3xl border-4 border-[#cba367] bg-[#f7e7ce] shadow-2xl"
+        style={{ maxHeight: 'calc(100vh - var(--content-top, 104px) - 24px)' }}
+      >
         <div className="flex items-center justify-between px-4 py-3">
           <button type="button" onClick={onClose} aria-label="返回" className="btn-retro flex h-9 w-9 items-center justify-center rounded-xl border-[#cba367] bg-[#fcf6ea] text-lg font-bold text-[#5c4033]">
             ‹
@@ -40,7 +76,7 @@ export const ProfileModal = ({ open, profile, achievements, onClose, onShareRepo
 
         <div className="custom-scrollbar flex-1 overflow-y-auto px-4 pb-5">
           <div className="rounded-[22px] border-b-4 border-[#5c4033] bg-[#5d4037] p-4 text-[#fcf6ea]">
-            <div className="flex items-center gap-3">
+            <div className="flex items-center space-x-3">
               <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#fcf6ea]">
                 <svg viewBox="0 0 48 48" className="h-10 w-10">
                   <circle cx="24" cy="24" r="22" fill="#2a2a2a" />
@@ -51,7 +87,7 @@ export const ProfileModal = ({ open, profile, achievements, onClose, onShareRepo
               </div>
               <div>
                 <div className="text-lg font-black">本地棋手</div>
-                <div className="text-[11px] opacity-75">战绩只保存在这台设备</div>
+                <div className="text-[11px] opacity-75">战绩仅保存在小工具存储</div>
               </div>
             </div>
             <div className="mt-3 grid grid-cols-3 text-center">
@@ -96,16 +132,24 @@ export const ProfileModal = ({ open, profile, achievements, onClose, onShareRepo
           <h3 className="mt-4 text-sm font-black text-[#5c4033]">最近战报</h3>
           <div className="mt-2 rounded-2xl border-2 border-[#e3c086] bg-[#fcf6ea] p-3">
             <p className="text-xs font-bold leading-5 text-[#5c4033]">{profile.lastReport ?? '还没有战报，先来一局吧。'}</p>
-            {profile.lastReport && (
-              <div className="mt-3 grid grid-cols-2 gap-2">
-                <button type="button" onClick={copyReport} className="btn-retro h-11 rounded-xl border-[#cba367] bg-[#fcf6ea] text-xs font-black text-[#5c4033]">
-                  {copied ? '已复制' : '复制战报'}
-                </button>
-                <button type="button" onClick={onShareReport} className="btn-retro h-11 rounded-xl border-[#b89355] bg-[#e3c086] text-xs font-black text-[#5c4033]">
-                  分享战绩
-                </button>
-              </div>
-            )}
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                disabled={Boolean(busy)}
+                onClick={() => void runAction('save')}
+                className="btn-retro h-11 rounded-xl border-[#cba367] bg-[#fcf6ea] text-xs font-black text-[#5c4033] disabled:opacity-60"
+              >
+                {busy === 'save' ? '处理中…' : '保存战绩图'}
+              </button>
+              <button
+                type="button"
+                disabled={Boolean(busy)}
+                onClick={() => void runAction('share')}
+                className="btn-retro h-11 rounded-xl border-[#b89355] bg-[#e3c086] text-xs font-black text-[#5c4033] disabled:opacity-60"
+              >
+                {busy === 'share' ? '处理中…' : '分享战绩'}
+              </button>
+            </div>
           </div>
           <p className="mt-4 text-center text-[10px] text-[#8c6b38]">本地数据 · 不上传云端 · 无需登录</p>
         </div>
